@@ -40,6 +40,8 @@ Where `--memory` is in mega bytes and the disk size in giga bytes.
 
 - Start the VM: `tart run nixos-tart`
 - SSH into it: `ssh admin@$(tart ip nixos-tart)`
+- Copy and paste between the Mac and the VM's desktop; the clipboard is shared
+  in both directions. `tart run --no-clipboard nixos-tart` keeps them apart.
 - Share a host directory with `tart run --dir=<path> nixos-tart`. It is mounted
   in the guest at `/host` and listed as "host" in the sidebar of Files.
 - Share several with `--dir=<name>:<path>`, once for each. They are mounted at

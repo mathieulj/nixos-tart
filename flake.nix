@@ -175,6 +175,24 @@
                 user = "admin";
               };
 
+              # Tart offers the Mac's clipboard over a SPICE agent port; this
+              # is the guest side that shares it with the desktop session.
+              # The package's autostart entry for the per-session half is
+              # ignored by both gnome-session and systemd, so a user service
+              # starts it instead.
+              services.spice-vdagentd.enable = true;
+              systemd.user.services.spice-vdagent = {
+                description = "Clipboard sharing with the host";
+                wantedBy = [ "graphical-session.target" ];
+                partOf = [ "graphical-session.target" ];
+                after = [ "graphical-session.target" ];
+                serviceConfig = {
+                  # `-x` keeps it in the foreground for systemd to supervise.
+                  ExecStart = "${pkgs.spice-vdagent}/bin/spice-vdagent -x";
+                  Restart = "on-failure";
+                };
+              };
+
               # The Mac already locks and sleeps; a guest that blanks, locks or
               # suspends on its own only gets in the way.
               programs.dconf.profiles.user.databases = [
