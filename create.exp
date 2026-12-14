@@ -1,0 +1,83 @@
+#!/usr/bin/expect -f
+# Creates a Tart VM and installs the `nixos-tart` configuration from this
+# repository onto it, unattended. Run on the Mac; see `README.md`.
+#
+# The NixOS installer logs in automatically on the serial console, which Tart
+# exposes as a pty on the host, so `install.sh` is started through it.
+
+if {$argc < 1 || $argc > 2} {
+    puts stderr "usage: $argv0 <vm-name> \[nixos-installer.iso\]"
+    exit 2
+}
+set dir [file dirname [file normalize [info script]]]
+set prompt {nixos@nixos:~\]\$}
+
+# The path of the NixOS installer of the release that `flake.lock` pins,
+# downloaded on first use and kept for later runs.
+proc downloaded_installer {} {
+    global env
+    set url https://channels.nixos.org/nixos-26.11/latest-nixos-minimal-aarch64-linux.iso
+    set iso [file join $env(HOME) Library Caches nixos-tart nixos-26.11-minimal-aarch64-linux.iso]
+    if {![file exists $iso]} {
+        puts "Downloading the NixOS installer to $iso"
+        file mkdir [file dirname $iso]
+        # Renamed once complete, so that an interrupted download is not booted.
+        exec curl --fail --location --output $iso.part $url >@stdout 2>@stderr
+        file rename -force $iso.part $iso
+    }
+    return $iso
+}
+set name [lindex $argv 0]
+set iso [expr {$argc == 2 ? [lindex $argv 1] : [downloaded_installer]}]
+
+# The type and base64 fields of the public key that this Mac's SSH
+# configuration offers GitHub first, or nothing when it names no key that has
+# a public half on disk.
+proc github_public_key {} {
+    foreach line [split [exec ssh -G git@github.com 2>/dev/null] "\n"] {
+        if {![regexp {^identityfile (.+)$} $line -> path]} continue
+        set path [file normalize $path]
+        if {[file extension $path] ne ".pub"} { append path .pub }
+        if {![file exists $path]} continue
+        set file [open $path]
+        set fields [lrange [split [string trim [read $file]]] 0 1]
+        close $file
+        puts "GitHub key to offer first in the VM: $path"
+        return $fields
+    }
+    puts "No GitHub key found in the SSH configuration, the VM will use the agent's order"
+    return {}
+}
+set install [concat sudo /host/nixos-tart/install.sh [github_public_key]]
+
+exec tart create --linux --disk-size 60 $name
+exec tart set $name --cpu 6 --memory 8192 --display 1920x1200
+
+spawn tart run --no-graphics --serial --disk=$iso:ro --dir=nixos-tart:$dir:ro $name
+set tart $spawn_id
+set timeout 30
+expect {
+    -re {open pty (\S+)} { set tty $expect_out(1,string) }
+    default { puts stderr "tart did not report a serial console"; exit 1 }
+}
+
+# Without this the pty echoes the guest's output back to it as input.
+exec stty raw -echo < $tty
+spawn -open [open $tty r+]
+set console $spawn_id
+
+set timeout 180
+expect {
+    -re $prompt {}
+    default { puts stderr "\nthe installer did not reach a shell prompt"; exit 1 }
+}
+send "sudo mount --mkdir -t virtiofs com.apple.virtio-fs.automount /host && $install\r"
+
+# `install.sh` powers the VM off on success, which makes `tart run` exit. A
+# new prompt means it failed instead; the VM is left running for inspection.
+set timeout 3600
+expect {
+    -i $console -re $prompt { puts stderr "\ninstall.sh failed"; exit 1 }
+    -i $tart eof {}
+    timeout { puts stderr "\ninstall.sh did not finish in time"; exit 1 }
+}

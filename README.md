@@ -1,0 +1,108 @@
+# nixos-tart
+
+A NixOS (aarch64) GNOME desktop for [Tart](https://tart.run/) VMs on Apple
+Silicon Macs, installed unattended with one command and described entirely by
+`flake.nix`.
+
+It is meant as a disposable Linux machine for building and testing software
+from the Mac: host directories are shared into it, and SSH keys and API tokens
+are lent to it for as long as you need them instead of being stored in it.
+
+A user is automatically created and logged in. Username: `admin`, password:
+`admin`. It can `sudo` without a password and SSH is enabled.
+
+## Install
+
+Run these from a checkout of this repository on the Mac.
+
+- Install Tart: `brew install openai/tools/tart`
+- Create the VM and install NixOS on it: `./create.exp nixos-tart`
+
+This creates a VM with 6 CPUs, 8 GB of memory and a 60 GB disk, boots the
+installer without a window, runs `install.sh` in it over the serial console and
+returns once the VM has powered itself off. The argument is the name of the
+Tart VM; the examples below assume `nixos-tart`.
+
+The NixOS installer is downloaded on the first run and kept in
+`~/Library/Caches/nixos-tart` for later ones. To boot another installer ISO
+instead, pass its path as a second argument:
+`./create.exp nixos-tart <installer.iso>`.
+
+## Expanding resources available to the VM
+
+The default VM is conservatively sized to allow running on less powerful test machines. You'll likely want to increase available resources to speed up builds.
+
+Ex. `tart set nixos-tart --memory 32768 --cpu 14 --disk-size 100`
+
+Where `--memory` is in mega bytes and the disk size in giga bytes.
+
+## Use
+
+- Start the VM: `tart run nixos-tart`
+- SSH into it: `ssh admin@$(tart ip nixos-tart)`
+- Share a host directory with `tart run --dir=<path> nixos-tart`. It is mounted
+  in the guest at `/host` and listed as "host" in the sidebar of Files.
+- Share several with `--dir=<name>:<path>`, once for each. They are mounted at
+  `/host/<name>`, but Files then fails to open "host" from its sidebar; go to
+  `/host/<name>` directly.
+- Give the VM access to GitHub and API tokens without storing secrets in it,
+  see [Secrets](#secrets).
+- Enlarge the disk of the stopped VM with `tart set nixos-tart --disk-size <GB>`.
+  The root partition and filesystem grow to fill it on the next boot.
+- Start over from a clean system: `tart delete nixos-tart`, then install again.
+  `tart clone nixos-tart <name>` makes a disposable copy instead.
+
+## Secrets
+
+Lend the VM your SSH agent and environment variables that hold secrets from one
+SSH session on the Mac instead of copying them in:
+
+`ssh -A -o SendEnv=CLOUDSMITH_API_KEY admin@$(tart ip nixos-tart)`
+
+The variables that can be lent are listed in `sharedVariables` in `flake.nix`;
+`CLOUDSMITH_API_KEY` is the only one to start with. Each has to be set in the
+environment of that `ssh` command and named in a `SendEnv` option. A secrets
+manager can set them for the one command, for example `op run -- ssh …` with
+the 1Password CLI.
+
+While that session is open, every other shell of `admin` in the VM (more SSH
+sessions, terminals on the desktop) uses the same forwarded SSH agent and sees
+the same variables. Interactive shells follow along at their next prompt, both
+when the session opens and when it closes. The variables are only kept in
+memory, and the SSH keys never leave the Mac.
+
+An agent may hold keys for more than one GitHub account. `create.exp` therefore
+copies the public half of the key that the Mac's SSH configuration uses for
+`github.com` to `~/.ssh/github.pub` in the VM, where it is offered first. Change
+which key that is in an existing VM with:
+
+`scp <your-key>.pub admin@$(tart ip nixos-tart):.ssh/github.pub`
+
+## Change the system
+
+Edit `flake.nix`, then apply it from inside the guest with the checkout shared
+as `/host` (`tart run --dir=$PWD nixos-tart`):
+
+`sudo nixos-rebuild switch --flake path:/host#nixos-tart`
+
+New VMs get the edited configuration from the start. The size of a new VM is
+set in `create.exp`.
+
+## Why `expect`
+
+The stock NixOS installer offers one way in that needs no preparation: its
+serial console, where it logs in automatically. Driving a console means waiting
+for a prompt, typing a command and watching what comes back, which is what
+`expect` is for. `create.exp` only does that much; the installation itself is
+the plain shell script `install.sh`.
+
+The alternatives each cost more:
+
+- A shell script has no good way to wait for a prompt on a terminal, short of
+  reimplementing `expect` with `read` loops and timeouts.
+- Python with `pexpect`, or Packer with its Tart plugin, would do the same job
+  but have to be installed first. `expect` ships with macOS.
+- SSH into the installer needs a password or a key set in it first, which
+  takes the console anyway.
+- A custom installer image that installs by itself has to be built on Linux,
+  which is the machine this project is there to provide.
