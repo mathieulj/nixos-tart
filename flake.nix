@@ -226,6 +226,22 @@
               programs.git.config.url."git@github.com:".insteadOf = "https://github.com/";
               # Activates the `.envrc` of shared checkouts when entering them.
               programs.direnv.enable = true;
+
+              # The 1Password app and CLI. The app registers the polkit
+              # actions behind system authentication, which polkit matches by
+              # name, so they also serve a locally built 1Password run by
+              # `admin`.
+              nixpkgs.config.allowUnfreePredicate =
+                pkg:
+                builtins.elem (nixpkgs.lib.getName pkg) [
+                  "1password"
+                  "1password-cli"
+                ];
+              programs._1password.enable = true;
+              programs._1password-gui = {
+                enable = true;
+                polkitPolicyOwners = [ "admin" ];
+              };
             }
           )
         ];
