@@ -80,6 +80,35 @@ which key that is in an existing VM with:
 
 `scp <your-key>.pub admin@$(tart ip nixos-tart):.ssh/github.pub`
 
+## Security
+
+The VM is built to be convenient, not hardened: anyone who can reach its SSH
+port can log in as `admin` with the published password and become root. While
+a [lending session](#secrets) is open, they can also use your SSH agent and
+read the lent variables.
+
+**Never expose the VM to a wider network.** Tart's default networking only
+lets the Mac and its other VMs reach it; keep it that way:
+
+- Do not run it with `--net-bridged`, which puts it on the same network as the
+  Mac.
+- Do not forward ports to it from the Mac or tunnel its SSH port elsewhere.
+
+If you keep a VM around for long, turn off password logins over SSH. Add your
+public key and disable passwords in `flake.nix`, then
+[apply it](#change-the-system):
+
+```nix
+users.users.admin.openssh.authorizedKeys.keys = [ "ssh-ed25519 AAAA… you" ];
+services.openssh.settings.PasswordAuthentication = false;
+services.openssh.settings.KbdInteractiveAuthentication = false;
+```
+
+[Scripted access](#scripted-access) with `askpass.sh` stops working then, as it
+relies on the password. The desktop still logs in automatically and `sudo`
+still needs no password, so this protects the VM from the network, not from
+someone at the Mac.
+
 ## Change the system
 
 Edit `flake.nix`, then apply it from inside the guest with the checkout shared
