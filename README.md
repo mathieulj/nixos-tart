@@ -54,6 +54,29 @@ Where `--memory` is in mega bytes and the disk size in giga bytes.
 - Start over from a clean system: `tart delete nixos-tart`, then install again.
   `tart clone nixos-tart <name>` makes a disposable copy instead.
 
+## Scripted access
+
+Scripts and coding agents can run commands in the VM without a password prompt
+and without touching your SSH keys or agent. `askpass.sh` answers the prompt
+with the `admin` password. From a checkout of this repository:
+
+```sh
+SSH_ASKPASS=./askpass.sh SSH_ASKPASS_REQUIRE=force \
+  ssh -o IdentityAgent=none -o PubkeyAuthentication=no \
+  -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+  admin@$(tart ip nixos-tart) <command>
+```
+
+- `SSH_ASKPASS_REQUIRE=force` makes `ssh` ask the script even when run from a
+  terminal.
+- `IdentityAgent=none` and `PubkeyAuthentication=no` keep your agent and keys
+  out of the connection, so nothing the command does in the VM can use them.
+- The two host key options stop reinstalled VMs, which get new host keys and
+  reuse addresses, from failing the check or filling `~/.ssh/known_hosts`.
+
+`scp` takes the same variables and options. Do not combine this with `-A`; to
+lend the VM your agent, see [Secrets](#secrets).
+
 ## Secrets
 
 Lend the VM your SSH agent and environment variables that hold secrets from one

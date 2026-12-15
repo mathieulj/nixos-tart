@@ -1,3 +1,4 @@
 #!/bin/sh
-# Throwaway password of the local nixos-tart test VM (see its flake.nix).
+# Answers SSH's password prompt with the throwaway password that `flake.nix`
+# gives the VM's `admin` user. See "Scripted access" in `README.md`.
 echo admin
