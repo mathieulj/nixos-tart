@@ -201,9 +201,15 @@
                     "org/gnome/desktop/session".idle-delay = nixpkgs.lib.gvariant.mkUint32 0;
                     "org/gnome/desktop/screensaver".lock-enabled = false;
                     "org/gnome/settings-daemon/plugins/power".sleep-inactive-ac-type = "nothing";
+                    "org/gnome/shell".enabled-extensions = [
+                      pkgs.gnomeExtensions.appindicator.extensionUuid
+                    ];
                   };
                 }
               ];
+              # GNOME Shell has no tray of its own; this extension shows the
+              # icons of apps such as 1Password in the top bar.
+              environment.systemPackages = [ pkgs.gnomeExtensions.appindicator ];
 
               # Same throwaway credentials as the Tart images from Cirrus Labs.
               users.users.admin = {
